@@ -4,3 +4,38 @@ services:
       context: ./app
     ports:
       - "8080:8080"
+    networks:
+      - observability_net
+  
+  prometheus:
+   image: prom/prometheus
+   ports:
+    - "9090:9090"
+   volumes:
+     - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml
+   networks:
+    - observability_net
+  
+  jaeger:
+   image: jaegertracing/all-in-one:latest
+   environment:
+      - COLLECTOR_OTLP_ENABLED=true
+   ports:
+     - "16686:16686"
+     - "4318:4318"
+     
+   networks:
+    - observability_net
+  
+  grafana:
+   image: grafana/grafana
+   ports:
+     - "3000:3000"
+   volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+   networks:
+    - observability_net
+
+networks:
+  observability_net:
+    driver: bridge
