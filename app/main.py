@@ -4,7 +4,33 @@ import httpx
 from pydantic import BaseModel
 from logger import emit_log,correlation_id_var
 import uuid
-app=FastAPI(title="E-Commerce API")
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+from opentelemetry.sdk.resources import Resource
+
+app = FastAPI(title="E-Commerce API")
+
+# --- OPENTELEMETRY SETUP ---
+resource = Resource.create({"service.name": "ecommerce-api"})
+
+sampler = TraceIdRatioBased(0.15)
+provider = TracerProvider(resource=resource, sampler=sampler)
+
+otlp_exporter = OTLPSpanExporter(endpoint="http://jaeger:4318/v1/traces")
+processor = BatchSpanProcessor(otlp_exporter)
+
+provider.add_span_processor(processor)
+trace.set_tracer_provider(provider)
+
+FastAPIInstrumentor.instrument_app(app)
+HTTPXClientInstrumentor().instrument()
+
+tracer = trace.get_tracer(__name__)
 @app.middleware("http")
 async def context_middleware (request:Request,call_next):
     req_id=request.headers.get("x-correlation-id",str(uuid.uuid4()))
