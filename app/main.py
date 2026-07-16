@@ -1,9 +1,19 @@
-from fastapi import FastAPI,BackgroundTasks
+from fastapi import FastAPI,BackgroundTasks,Request
 import asyncio
 import httpx
 from pydantic import BaseModel
+from logger import emit_log,correlation_id_var
+import uuid
 app=FastAPI(title="E-Commerce API")
-
+@app.middleware("http")
+async def context_middleware (request:Request,call_next):
+    req_id=request.headers.get("x-correlation-id",str(uuid.uuid4()))
+    token=correlation_id_var.set(req_id)
+    emit_log(f"Info",f"Incoming Request:{request.method} {request.url.path}")
+    response=await call_next(request)
+    emit_log(f"info",f"Completed Request with {response.status_code}")
+    correlation_id_var.reset(token)
+    return response
 class OrderRequest(BaseModel):
     product_id:int
     quantity:int
@@ -12,9 +22,13 @@ async def save_order_in_db(order_data:dict)->dict:
     await  asyncio.sleep(0.05)
     order_data["status"]="Saved"
     return order_data
-async def send_conformation_mail(order_id:str):
+async def send_confirmation_email(order_id: str, parent_correlation_id: str):
+    # Manually re-inject the context into this new isolated background thread
+    token = correlation_id_var.set(parent_correlation_id)
     await asyncio.sleep(0.02)
-    print(f"Background:sent confirmation mail for {order_id}")
+    emit_log("info", f"Background: Email sent for {order_id}")
+    correlation_id_var.reset(token)
+
 async def process_payment(order:dict)->bool:
     async with httpx.AsyncClient() as client:
         try:
@@ -23,14 +37,18 @@ async def process_payment(order:dict)->bool:
         except httpx.RequestError:
             return False
 @app.post("/api/v1/orders/")
-async def process_request(request:OrderRequest,background_tasks:BackgroundTasks):
+async def create_order(request:OrderRequest,background_tasks:BackgroundTasks):
+     emit_log("info","Starting Order Creation Process")
      order_data=request.model_dump()
      order_data["id"]="ord_123"
      payment_success=await process_payment(order_data)
      if not payment_success:
+         emit_log("error","payment failed")
          return {"status":"failed","reason":"Payment gateway failed"}
      saved_order=await save_order_in_db(order_data)
-     background_tasks.add_task(send_conformation_mail,saved_order["id"])
+     current_id=correlation_id_var.get()
+     background_tasks.add_task(send_confirmation_email,saved_order["id"],current_id)
+     emit_log("info","order created Successfully")
      return {"status":"success","order":saved_order}
 
 
