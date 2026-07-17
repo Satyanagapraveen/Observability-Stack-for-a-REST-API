@@ -18,7 +18,7 @@ def emit_log(level:str,message:str):
         "message":message,
         "service_name":"e-commerce-api",
         "correlation_id":correlation_id_var.get(),
-        "trace_id":"phase4-pending",
-        "span_id":"phase4-pending",
+        "trace_id":trace_id,
+        "span_id":span_id,
     }
     print(json.dumps(log_data))
