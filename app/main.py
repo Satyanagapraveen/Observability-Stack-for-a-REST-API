@@ -14,6 +14,10 @@ from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from opentelemetry.sdk.resources import Resource
 
 app = FastAPI(title="E-Commerce API")
+from prometheus_client import make_asgi_app
+# --- METRICS SETUP ---
+metrics_app = make_asgi_app()
+app.mount("/metrics", metrics_app)
 
 # --- OPENTELEMETRY SETUP ---
 resource = Resource.create({"service.name": "ecommerce-api"})
