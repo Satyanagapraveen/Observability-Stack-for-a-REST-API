@@ -55,13 +55,22 @@ async def send_confirmation_email(order_id: str, parent_correlation_id: str):
     emit_log("info", f"Background: Email sent for {order_id}")
     correlation_id_var.reset(token)
 
-async def process_payment(order:dict)->bool:
-    async with httpx.AsyncClient() as client:
-        try:
-            response=await client.get("http://httpbin.org/delay/0.1")
-            return response.status_code==200
-        except httpx.RequestError:
-            return False
+ 
+async def process_payment(order: dict) -> bool:
+    # 1. Start a manual child span
+    with tracer.start_as_current_span("Service.ProcessPayment") as span:
+        # 2. Add custom metadata to the span
+        span.set_attribute("order.id", order.get("id", "unknown"))
+        span.set_attribute("payment.gateway", "mock-httpbin")
+        
+        async with httpx.AsyncClient() as client:
+            try:
+                response = await client.get("https://httpbin.org/delay/0.1")
+                return response.status_code == 200
+            except httpx.RequestError as exc:
+                # 3. Record the exact exception in the trace if it fails
+                span.record_exception(exc)
+                return False
 @app.post("/api/v1/orders/")
 async def create_order(request:OrderRequest,background_tasks:BackgroundTasks):
      emit_log("info","Starting Order Creation Process")
