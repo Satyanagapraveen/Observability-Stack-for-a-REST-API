@@ -15,7 +15,7 @@ ORDERS_CREATED_TOTAL=Counter(
     "orders_created_total",
     "Total number of orders created Successfully"
 )
-PAYMENTS_FAILURES_TOTAL=(
+PAYMENTS_FAILURES_TOTAL=Counter(
     "payments_failures_total",
     "Total number of payments failed mock external payment calls"
 )

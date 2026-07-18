@@ -14,8 +14,10 @@ from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from opentelemetry.sdk.resources import Resource
 import time
 from metrics import HTTP_REQUEST_DURATION_SECONDS,HTTP_REQUESTS_TOTAL
+from metrics import ORDERS_CREATED_TOTAL,PAYMENTS_FAILURES_TOTAL
 
 app = FastAPI(title="E-Commerce API")
+
 from prometheus_client import make_asgi_app
 # --- METRICS SETUP ---
 metrics_app = make_asgi_app()
@@ -58,6 +60,7 @@ FastAPIInstrumentor.instrument_app(app)
 HTTPXClientInstrumentor().instrument()
 
 tracer = trace.get_tracer(__name__)
+
 @app.middleware("http")
 async def context_middleware (request:Request,call_next):
     req_id=request.headers.get("x-correlation-id",str(uuid.uuid4()))
@@ -75,6 +78,7 @@ async def save_order_in_db(order_data:dict)->dict:
     await  asyncio.sleep(0.05)
     order_data["status"]="Saved"
     return order_data
+
 async def send_confirmation_email(order_id: str, parent_correlation_id: str):
     # Manually re-inject the context into this new isolated background thread
     token = correlation_id_var.set(parent_correlation_id)
@@ -92,12 +96,13 @@ async def process_payment(order: dict) -> bool:
         
         async with httpx.AsyncClient() as client:
             try:
-                response = await client.get("https://httpbin.org/delay/0.1")
+                response = await client.get("https://www.cloudflare.com/")
                 return response.status_code == 200
             except httpx.RequestError as exc:
                 # 3. Record the exact exception in the trace if it fails
                 span.record_exception(exc)
                 return False
+            
 @app.post("/api/v1/orders/")
 async def create_order(request:OrderRequest,background_tasks:BackgroundTasks):
      emit_log("info","Starting Order Creation Process")
@@ -106,11 +111,13 @@ async def create_order(request:OrderRequest,background_tasks:BackgroundTasks):
      payment_success=await process_payment(order_data)
      if not payment_success:
          emit_log("error","payment failed")
+         PAYMENTS_FAILURES_TOTAL.inc()
          return {"status":"failed","reason":"Payment gateway failed"}
      saved_order=await save_order_in_db(order_data)
      current_id=correlation_id_var.get()
      background_tasks.add_task(send_confirmation_email,saved_order["id"],current_id)
      emit_log("info","order created Successfully")
+     ORDERS_CREATED_TOTAL.inc()
      return {"status":"success","order":saved_order}
 
 
