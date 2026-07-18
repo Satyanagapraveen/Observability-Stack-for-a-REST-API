@@ -12,12 +12,35 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from opentelemetry.sdk.resources import Resource
+import time
+from metrics import HTTP_REQUEST_DURATION_SECONDS,HTTP_REQUESTS_TOTAL
 
 app = FastAPI(title="E-Commerce API")
 from prometheus_client import make_asgi_app
 # --- METRICS SETUP ---
 metrics_app = make_asgi_app()
 app.mount("/metrics", metrics_app)
+
+@app.middleware("http")
+async def metrics_middleware(request:Request,call_next):
+    start_time=time.time()
+    route=request.url.path
+    method=request.method
+    response=await call_next(request)
+    if route=="/metrics":
+        return response
+    process_time=time.time()-start_time
+    status_code=str(response.status_code)
+    HTTP_REQUESTS_TOTAL.labels(
+        method=method,
+        endpoint=route,
+        http_status=status_code
+    ).inc()
+    HTTP_REQUEST_DURATION_SECONDS.labels(
+        method=method,
+        endpoint=route,
+    ).observe(process_time)   
+    return response     
 
 # --- OPENTELEMETRY SETUP ---
 resource = Resource.create({"service.name": "ecommerce-api"})
