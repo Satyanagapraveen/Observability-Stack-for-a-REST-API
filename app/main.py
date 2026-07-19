@@ -18,32 +18,53 @@ from metrics import ORDERS_CREATED_TOTAL,PAYMENTS_FAILURES_TOTAL
 
 app = FastAPI(title="E-Commerce API")
 
-from prometheus_client import make_asgi_app
+from fastapi import Response
+from prometheus_client import REGISTRY
+from prometheus_client.openmetrics.exposition import generate_latest, CONTENT_TYPE_LATEST
+
 # --- METRICS SETUP ---
-metrics_app = make_asgi_app()
-app.mount("/metrics", metrics_app)
+@app.get("/metrics")
+def get_metrics():
+    # generate_latest with CONTENT_TYPE_LATEST forces OpenMetrics format
+    return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
 @app.middleware("http")
-async def metrics_middleware(request:Request,call_next):
-    start_time=time.time()
-    route=request.url.path
-    method=request.method
-    response=await call_next(request)
-    if route=="/metrics":
+async def metrics_middleware(request: Request, call_next):
+    start_time = time.time()
+    route = request.url.path
+    method = request.method
+    
+    response = await call_next(request)
+    
+    if route == "/metrics":
         return response
-    process_time=time.time()-start_time
-    status_code=str(response.status_code)
+        
+    process_time = time.time() - start_time
+    status_code = str(response.status_code)
+    
     HTTP_REQUESTS_TOTAL.labels(
         method=method,
         endpoint=route,
         http_status=status_code
     ).inc()
+    
+    # --- NEW: Extract Trace ID for Exemplar ---
+    span = trace.get_current_span()
+    trace_context = span.get_span_context()
+    
+    exemplar = None
+    if trace_context.is_valid:
+        # Format as 32-character hex for Jaeger compatibility
+        trace_id = format(trace_context.trace_id, "032x")
+        exemplar = {"TraceID": trace_id}
+        
+    # --- NEW: Pass the exemplar to the observer ---
     HTTP_REQUEST_DURATION_SECONDS.labels(
         method=method,
         endpoint=route,
-    ).observe(process_time)   
-    return response     
-
+    ).observe(process_time, exemplar=exemplar)   
+    
+    return response
 # --- OPENTELEMETRY SETUP ---
 resource = Resource.create({"service.name": "ecommerce-api"})
 
