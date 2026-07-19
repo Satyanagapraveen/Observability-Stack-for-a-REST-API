@@ -4,6 +4,14 @@ services:
       context: ./app
     ports:
       - "8080:8080"
+    environment:
+      - SERVICE_NAME=${SERVICE_NAME}
+      - OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT}
+      - OTEL_SAMPLING_RATE=${OTEL_SAMPLING_RATE}
+      - PAYMENT_GATEWAY_URL=${PAYMENT_GATEWAY_URL}
+    depends_on:
+      - jaeger
+      - prometheus
     networks:
       - observability_net
   
@@ -26,7 +34,6 @@ services:
    ports:
      - "16686:16686"
      - "4318:4318"
-     
    networks:
     - observability_net
   
@@ -34,8 +41,16 @@ services:
    image: grafana/grafana
    ports:
      - "3000:3000"
+   environment:
+     - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER}
+     - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD}
    volumes:
       - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards
+   depends_on:
+     - prometheus
+     - jaeger
    networks:
     - observability_net
 
