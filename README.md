@@ -28,20 +28,21 @@ A fully instrumented REST API integrated with a comprehensive observability stac
 
 The system simulates an E-Commerce order processing pipeline with multiple internal layers, an external payment gateway call, and an asynchronous background worker — all fully instrumented for observability.
 
-```
-                    ┌─────────────────────────────────────────┐
-                    │          Docker Compose Network         │
-                    │                                         │
-  HTTP Request ───▶ │  API (:8080) ──▶ Prometheus (:9090)    │
-                    │    │                    │               │
-                    │    │ OTLP               │ Data Source   │
-                    │    ▼                    ▼               │
-                    │  Jaeger (:16686) ──▶ Grafana (:3000)    │
-                    └─────────────────────────────────────────┘
-                            │
-                            ▼
-                    httpbin.org/delay/1
-                    (Mock Payment Gateway)
+```mermaid
+flowchart LR
+  subgraph net[Docker Compose Network]
+    api[API :8080]
+    prometheus[Prometheus :9090]
+    jaeger[Jaeger :16686 / :4318]
+    grafana[Grafana :3000]
+    external[httpbin.org/delay/1\nMock Payment Gateway]
+
+    api -- metrics --> prometheus
+    api -- traces --> jaeger
+    prometheus -- data source --> grafana
+    jaeger -- data source --> grafana
+    api -- outbound payment call --> external
+  end
 ```
 
 For a detailed architecture diagram with data flows, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
