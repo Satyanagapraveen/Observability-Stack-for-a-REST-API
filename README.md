@@ -351,7 +351,7 @@ To measure the performance impact of instrumentation:
 
 ## 🎬 Tracing a Request — End-to-End Demo
 
-> **Video Demo**: [YOUR_UNLISTED_VIDEO_LINK_HERE]
+> **Video Demo**: [(https://youtu.be/V73epusiE5Y)]
 >
 > _A 2-5 minute unlisted video demonstrating how to trace a request from the API gateway to the database using Grafana dashboards and Jaeger trace views._
 
